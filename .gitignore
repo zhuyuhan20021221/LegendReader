@@ -1,6 +1,6 @@
-images/
-gt/
-tasks/
+images
+gt
+tasks
 runs/
 __pycache__/
 *.pyc
