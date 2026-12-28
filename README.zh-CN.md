@@ -90,6 +90,20 @@ python eval/bench.py pipeline --system legendreader --model hy4-flash --workers 
 
 `pipeline` 会按需渲染 T5/T6 题面、调用模型、解析答案、评分已运行任务，并写出 `aggregate.json`。
 
+## 消融系统
+
+两种消融默认均运行完整 Benchmark，并使用独立的证据缓存和结果目录：
+
+```bash
+python eval/bench.py pipeline --system legendreader --model hy4-flash --workers 4 --no-partition
+python eval/bench.py pipeline --system legendreader --model hy4-flash --workers 4 --model-text-box
+```
+
+- `--no-partition`：跳过模型版面划分，在整页单一区域内读取；结果写入 `results/legendreader_no_partition/<model>/`。
+- `--model-text-box`：保留自主版面划分，由模型预测描述框，替代 OCR 文字行框合成；结果写入 `results/legendreader_model_text_box/<model>/`。
+
+两个开关互斥，且只能与 `--system legendreader` 一起使用。不指定开关时，沿用原 LegendReader 流程和结果路径。
+
 ## 结果目录
 
 ```text

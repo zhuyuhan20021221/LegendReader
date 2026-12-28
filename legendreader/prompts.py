@@ -18,6 +18,14 @@ Rows:
 Return JSON only: {"rows":[{"ref":"u00","desc_text":"..."}]}"""
 
 
+TEXT_WITH_BOX = """{context}
+
+For each ref below, transcribe the full description that starts with the given first line and output the bounding box covering all lines of that description. Exclude any separate geologic code. Merge end-of-line hyphenation. Do not include the graphic symbol in the description box.
+Rows:
+{rows}
+Return JSON only: {"rows":[{"ref":"u00","desc_text":"...","desc_box":[x1,y1,x2,y2]}]} with 0-1000 coordinates relative to this image."""
+
+
 SYMBOL = """{context}
 
 For each ref below, the first-line description box is given in 0-1000 relative to this image.

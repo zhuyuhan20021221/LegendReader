@@ -89,7 +89,8 @@ def _override_config_root(lr_config, root):
     return saved
 
 
-def extract_page_evidence(page_id, root=None, runs_root=None, model=None, force=False):
+def extract_page_evidence(page_id, root=None, runs_root=None, model=None, force=False,
+                          no_partition=False, model_text_box=False):
     from legendreader import pipeline as lr_pipeline
     from legendreader import config as lr_config
 
@@ -100,14 +101,20 @@ def extract_page_evidence(page_id, root=None, runs_root=None, model=None, force=
         runs_base = Path(root) / "runs"
     else:
         runs_base = Path(lr_config.RUNS)
-    base_dir = runs_base / "legendreader" / model_name
+    variant = ("no_partition" if no_partition else
+               "model_text_box" if model_text_box else "full")
+    system_dir = "legendreader" if variant == "full" else f"legendreader_{variant}"
+    base_dir = runs_base / system_dir / model_name
     runs_arg = str(base_dir)
 
     previous_model = lr_config.MODEL
     saved_paths = _override_config_root(lr_config, root)
     try:
         lr_config.MODEL = model_name
-        lr_pipeline.run_page(page_id, force=bool(force), runs_root=runs_arg)
+        lr_pipeline.run_page(
+            page_id, force=bool(force), runs_root=runs_arg,
+            no_partition=no_partition, model_text_box=model_text_box,
+        )
         rd = Path(lr_pipeline.run_dir(page_id, runs_root=runs_arg)).resolve()
     finally:
         lr_config.MODEL = previous_model
@@ -301,6 +308,7 @@ def answer_instance(system_kind, instance, client, evidence=None, **gen_params):
     run_config = {
         "provider": gen_params.get("provider", "opencode-go"),
         "system_kind": system_kind,
+        "ablation": gen_params.get("ablation", "full"),
         "model": model_req,
         "temperature": temperature,
         "top_p": top_p,

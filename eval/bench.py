@@ -33,6 +33,10 @@ def build_parser():
     pp.add_argument("--tasks", default=",".join(TASKS))
     pp.add_argument("--limit", type=int, default=None)
     pp.add_argument("--workers", type=int, default=1)
+    pp.add_argument("--no-partition", action="store_true",
+                    help="ablation: read the full page without model layout partitioning")
+    pp.add_argument("--model-text-box", action="store_true",
+                    help="ablation: predict description boxes with the model instead of OCR")
     return ap
 
 
@@ -142,6 +146,14 @@ def _cmd_pipeline(args):
     root = Path(args.root)
     runs_root = Path(args.runs_root) if args.runs_root else root / "runs"
     system_kind = args.system
+    if args.no_partition and args.model_text_box:
+        print("--no-partition and --model-text-box are mutually exclusive")
+        return 1
+    if system_kind != "legendreader" and (args.no_partition or args.model_text_box):
+        print("ablation switches require --system legendreader")
+        return 1
+    ablation = ("no_partition" if args.no_partition else
+                "model_text_box" if args.model_text_box else "full")
     model = args.model
     if not model:
         try:
@@ -180,7 +192,8 @@ def _cmd_pipeline(args):
                 page_ids.append(pid)
 
     results_root = Path(args.results_dir) if getattr(args, "results_dir", None) else root / "results"
-    model_dir = results_root / system_kind / model
+    result_system = system_kind if ablation == "full" else f"{system_kind}_{ablation}"
+    model_dir = results_root / result_system / model
     model_dir.mkdir(parents=True, exist_ok=True)
 
     evidence_by_page = {}
@@ -188,7 +201,8 @@ def _cmd_pipeline(args):
         for pid in page_ids:
             try:
                 ev = systems.extract_page_evidence(
-                    page_id=pid, root=root, runs_root=runs_root, model=model)
+                    page_id=pid, root=root, runs_root=runs_root, model=model,
+                    no_partition=args.no_partition, model_text_box=args.model_text_box)
             except Exception as exc:
                 print(f"evidence extraction failed for {pid}: {type(exc).__name__}: {exc}")
                 ev = {"page_id": pid, "records": None}
@@ -229,6 +243,7 @@ def _cmd_pipeline(args):
                 view["image"] = img
             row = systems.answer_instance(
                 system_kind, view, client=client, evidence=ev, model=model,
+                ablation=ablation,
             )
             row["instance_id"] = inst["instance_id"]
             return row
@@ -250,7 +265,7 @@ def _cmd_pipeline(args):
 
     import aggregate as aggregate_mod
     out = aggregate_mod.aggregate(
-        system_kind, model, tasks_dir=root / "tasks", results_dir=results_root)
+        result_system, model, tasks_dir=root / "tasks", results_dir=results_root)
     aggregate_mod.write_output(out, results_root)
     return 0
 

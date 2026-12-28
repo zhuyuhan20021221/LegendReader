@@ -339,9 +339,10 @@ def restore_box(box, origin, size, page_w, page_h):
     ]
 
 
-def s4_text(plain, rows, context):
+def s4_text(plain, rows, context, model_text_box=False):
     row_txt = "\n".join(f'{r["ref"]}: {r["first_line_text"]}' for r in rows)
-    prompt = prompts.TEXT.replace("{context}", context).replace("{rows}", row_txt)
+    template = prompts.TEXT_WITH_BOX if model_text_box else prompts.TEXT
+    prompt = template.replace("{context}", context).replace("{rows}", row_txt)
     resp = vlm.call(plain, prompt, max_tokens=config.TEXT_MAX_TOKENS)
     out = {}
     for r in _payload_rows(resp):
@@ -439,7 +440,8 @@ def vlm_params(model=None):
     return config.request_params(model or config.MODEL)
 
 
-def run_page(page_id, force=False, stage="s1", runs_root=None):
+def run_page(page_id, force=False, stage="s1", runs_root=None,
+             no_partition=False, model_text_box=False):
     if stage not in _STAGES:
         raise ValueError(f"unknown stage: {stage} (expected one of {', '.join(_STAGES)})")
     t_wall = time.perf_counter()
@@ -519,27 +521,32 @@ def run_page(page_id, force=False, stage="s1", runs_root=None):
     s3_warnings, s3resp = [], None
     if stage in ("s1", "s2", "s3"):
         t0 = time.perf_counter()
-        s3res = s3_layout(anchors, image)
-        s3_warnings = s3res["warnings"]
-        s3resp = s3res.get("raw")
-        if s3resp and s3resp.get("usage") is not None:
-            usage.append(s3resp["usage"])
-        img = s3res["image"]
-        ref_to_k = {f"u{a.get('entry_idx', k):02d}": k for k, a in enumerate(anchors)}
-        W, H = img.size
-        chunks = []
-        for mc in s3res["chunks"]:
-            rows_idx = [ref_to_k[r] for r in mc["entry_ids"] if r in ref_to_k]
-            if not rows_idx:
-                continue
-            b = mc["bbox"]
-            px = [
-                round(b[0] / 1000 * W, 1),
-                round(b[1] / 1000 * H, 1),
-                round(b[2] / 1000 * W, 1),
-                round(b[3] / 1000 * H, 1),
-            ]
-            chunks.append(_chunk(f"c{len(chunks):02d}", px, rows_idx))
+        if no_partition:
+            img = Image.open(image).convert("RGB")
+            W, H = img.size
+            chunks = [_chunk("c00", [0.0, 0.0, float(W), float(H)], list(range(len(anchors))))] if anchors else []
+        else:
+            s3res = s3_layout(anchors, image)
+            s3_warnings = s3res["warnings"]
+            s3resp = s3res.get("raw")
+            if s3resp and s3resp.get("usage") is not None:
+                usage.append(s3resp["usage"])
+            img = s3res["image"]
+            ref_to_k = {f"u{a.get('entry_idx', k):02d}": k for k, a in enumerate(anchors)}
+            W, H = img.size
+            chunks = []
+            for mc in s3res["chunks"]:
+                rows_idx = [ref_to_k[r] for r in mc["entry_ids"] if r in ref_to_k]
+                if not rows_idx:
+                    continue
+                b = mc["bbox"]
+                px = [
+                    round(b[0] / 1000 * W, 1),
+                    round(b[1] / 1000 * H, 1),
+                    round(b[2] / 1000 * W, 1),
+                    round(b[3] / 1000 * H, 1),
+                ]
+                chunks.append(_chunk(f"c{len(chunks):02d}", px, rows_idx))
         timings["s3"] = round(time.perf_counter() - t0, 1)
         chunk_dir = rd / "chunks"
         chunk_dir.mkdir(exist_ok=True)
@@ -599,8 +606,10 @@ def run_page(page_id, force=False, stage="s1", runs_root=None):
             "Observe how the graphic and description are arranged in this crop."
         )
         text_map, text_resp = s4_text(
-            rd / "chunks" / f'{c["chunk_id"]}.png', rows, context
+            rd / "chunks" / f'{c["chunk_id"]}.png', rows, context,
+            model_text_box=model_text_box,
         )
+        text_rows = {r.get("ref"): r for r in _payload_rows(text_resp)} if model_text_box else {}
         sym_map, sym_resp = s4_symbol(
             rd / "chunks" / f'{c["chunk_id"]}_2x.png', rows, c, img.size, context
         )
@@ -611,9 +620,18 @@ def run_page(page_id, force=False, stage="s1", runs_root=None):
             t, s = text_map.get(ref), sym_map.get(ref)
             if t and s:
                 i = r["anchor_idx"]
-                desc_box = textbox_align(
-                    t, lines, anchors[i]["bbox"], right_edge, img.size
-                )
+                if model_text_box:
+                    desc_box = restore_box(
+                        text_rows.get(ref, {}).get("desc_box"),
+                        c["origin"], c["size"], *img.size,
+                    )
+                else:
+                    desc_box = textbox_align(
+                        t, lines, anchors[i]["bbox"], right_edge, img.size
+                    )
+                if desc_box is None:
+                    missing.append({"ref": ref, "reason": "text_box"})
+                    continue
                 recs.append(
                     {
                         "anchor_idx": i,
@@ -673,6 +691,10 @@ def run_page(page_id, force=False, stage="s1", runs_root=None):
             "model": api_models[0] if api_models else config.MODEL,
             "configured_model": config.MODEL,
             "provider": config.PROVIDER,
+            "ablation": {
+                "no_partition": bool(no_partition),
+                "model_text_box": bool(model_text_box),
+            },
             "vlm_params": params,
             **params,
             "s3_warnings": s3_warnings,
