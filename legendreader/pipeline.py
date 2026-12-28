@@ -553,10 +553,11 @@ def run_page(page_id, force=False, stage="s1", runs_root=None,
         for c in chunks:
             crop = img.crop(_crop_box(c["bbox"]))
             crop.save(chunk_dir / f'{c["chunk_id"]}.png')
-            big = crop.resize(
-                (crop.width * config.SCALE, crop.height * config.SCALE), Image.LANCZOS
-            )
-            big.save(chunk_dir / f'{c["chunk_id"]}_2x.png')
+            if not no_partition:
+                big = crop.resize(
+                    (crop.width * config.SCALE, crop.height * config.SCALE), Image.LANCZOS
+                )
+                big.save(chunk_dir / f'{c["chunk_id"]}_2x.png')
         _write(
             rd / "s3.json",
             {
@@ -610,8 +611,11 @@ def run_page(page_id, force=False, stage="s1", runs_root=None,
             model_text_box=model_text_box,
         )
         text_rows = {r.get("ref"): r for r in _payload_rows(text_resp)} if model_text_box else {}
+        symbol_image = rd / "chunks" / (
+            f'{c["chunk_id"]}.png' if no_partition else f'{c["chunk_id"]}_2x.png'
+        )
         sym_map, sym_resp = s4_symbol(
-            rd / "chunks" / f'{c["chunk_id"]}_2x.png', rows, c, img.size, context
+            symbol_image, rows, c, img.size, context
         )
         recs, missing = [], []
         right_edge = c["bbox"][2]

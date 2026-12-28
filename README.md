@@ -99,7 +99,7 @@ python eval/bench.py pipeline --system legendreader --model hy4-flash --workers 
 python eval/bench.py pipeline --system legendreader --model hy4-flash --workers 4 --model-text-box
 ```
 
-- `--no-partition` skips model layout partitioning and reads one full-page chunk. Results are written to `results/legendreader_no_partition/<model>/`.
+- `--no-partition` skips model layout partitioning and reads one full-page chunk at its original scale for both text and symbols. Results are written to `results/legendreader_no_partition/<model>/`.
 - `--model-text-box` keeps autonomous partitioning but asks the model to predict each description box instead of composing it from OCR lines. Results are written to `results/legendreader_model_text_box/<model>/`.
 
 The two switches are mutually exclusive and require `--system legendreader`. Without a switch, the original LegendReader pipeline and result paths are used.

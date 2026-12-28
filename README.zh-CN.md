@@ -99,7 +99,7 @@ python eval/bench.py pipeline --system legendreader --model hy4-flash --workers 
 python eval/bench.py pipeline --system legendreader --model hy4-flash --workers 4 --model-text-box
 ```
 
-- `--no-partition`：跳过模型版面划分，在整页单一区域内读取；结果写入 `results/legendreader_no_partition/<model>/`。
+- `--no-partition`：跳过模型版面划分，文本与符号均直接读取原始尺度的整页图像；结果写入 `results/legendreader_no_partition/<model>/`。
 - `--model-text-box`：保留自主版面划分，由模型预测描述框，替代 OCR 文字行框合成；结果写入 `results/legendreader_model_text_box/<model>/`。
 
 两个开关互斥，且只能与 `--system legendreader` 一起使用。不指定开关时，沿用原 LegendReader 流程和结果路径。

@@ -87,6 +87,9 @@ class AblationPipelineTest(unittest.TestCase):
         s3 = json.loads((self.root / "runs" / "pages" / self.page_id / "s3.json").read_text())
         self.assertEqual(s3["chunks"][0]["bbox"], [0.0, 0.0, 100.0, 200.0])
         self.assertEqual(s3["chunks"][0]["rows"], ["u00"])
+        chunk_dir = self.root / "runs" / "pages" / self.page_id / "chunks"
+        self.assertTrue((chunk_dir / "c00.png").is_file())
+        self.assertFalse((chunk_dir / "c00_2x.png").exists())
 
     def test_model_text_box_replaces_ocr_box_without_changing_symbol(self):
         result, _ = self._run_page(model_text_box=True)
