@@ -1,0 +1,7 @@
+images/
+gt/
+tasks/
+runs/
+__pycache__/
+*.pyc
+results/direct/kimi-k3.1-pro/

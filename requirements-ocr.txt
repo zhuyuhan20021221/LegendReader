@@ -1,0 +1,9 @@
+# OCR environment (Python 3.11)
+# Keep separate from the main environment (do not install alongside torch).
+# CPU build; for GPU replace paddlepaddle with paddlepaddle-gpu==3.2.2.
+paddlepaddle==3.2.2
+paddleocr==3.7.0
+
+# Verified numerical/image dependencies (used indirectly by PaddleOCR)
+numpy==2.3.5
+Pillow==12.3.0
